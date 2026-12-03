@@ -118,7 +118,7 @@ Not deployed. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) has the plan and steps: s
 
 - Restaurant data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), served by [Geoapify](https://www.geoapify.com/). Both are credited in the app footer.
 - Map tiles come from OpenStreetMap's public tile server, which suits light use. A busy deployment should use a tile provider with a service agreement ([policy](https://operations.osmfoundation.org/policies/tiles/)).
-- Geoapify's free plan is 3,000 credits a day and 5 requests a second. Check their current terms before any real launch.
+- Geoapify's free plan is 3,000 credits a day and 5 requests a second. Their [terms](https://www.geoapify.com/terms-and-conditions/) allow free-plan production use with unlisted limitations and require attribution; confirm with them before any real launch.
 
 ## Known limitations
 
