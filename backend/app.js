@@ -36,6 +36,13 @@ function createApp(provider = defaultProvider, { dailyCreditBudget = config.dail
     })
   );
 
+  // Lets a shared CDN (Vercel's edge cache) keep successful responses. Unlike the in-memory cache below, that cache
+  // is shared by every server instance, so repeats are answered without waking a function or spending credits.
+  const shareable = (res, ttlMs) => {
+    const seconds = Math.floor(ttlMs / 1000);
+    res.set('Cache-Control', `public, s-maxage=${seconds}, stale-while-revalidate=${Math.min(seconds, 3600)}`);
+  };
+
   // Look in the cache first so repeated searches don't spend provider credits.
   // Only cache misses spend provider credits, so the daily budget is charged here.
   async function cached(key, ttl, cost, load) {
@@ -59,6 +66,7 @@ function createApp(provider = defaultProvider, { dailyCreditBudget = config.dail
       const { text } = parseGeocodeQuery(req.query);
       const place = await cached(`geo:${text.toLowerCase()}`, config.cacheTtl.geocode, COST.geocode, () => provider.geocode(text));
       if (!place) throw new ApiError(404, `We couldn't find "${text}". Check the spelling or try a ZIP code.`);
+      shareable(res, config.cacheTtl.geocode);
       res.json(place);
     })
   );
@@ -71,6 +79,7 @@ function createApp(provider = defaultProvider, { dailyCreditBudget = config.dail
       // Rounding to ~110 m means tiny map nudges reuse the cached result.
       const key = `search:${params.lat.toFixed(3)},${params.lon.toFixed(3)},${params.radius},${params.cuisine},${params.diet}`;
       const restaurants = await cached(key, config.cacheTtl.search, COST.search, () => provider.searchRestaurants(params));
+      shareable(res, config.cacheTtl.search);
       res.json({ restaurants });
     })
   );
@@ -82,6 +91,7 @@ function createApp(provider = defaultProvider, { dailyCreditBudget = config.dail
       const id = parsePlaceId(req.params.id);
       const details = await cached(`details:${id}`, config.cacheTtl.details, COST.details, () => provider.getRestaurantDetails(id));
       if (!details) throw new ApiError(404, 'No extra details are available for this restaurant.');
+      shareable(res, config.cacheTtl.details);
       res.json(details);
     })
   );

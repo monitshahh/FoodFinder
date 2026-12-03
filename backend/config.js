@@ -11,7 +11,7 @@ module.exports = {
     .filter(Boolean),
   // Used only to rank geocoding results (a bias, not a filter), so travelers can still search abroad.
   defaultCountry: (process.env.DEFAULT_COUNTRY || 'us').toLowerCase(),
-  // Number of reverse proxies in front of this server (1 on Render, Railway, Fly). Needed so the rate limiter sees each
+  // Number of reverse proxies in front of this server (1 on Vercel). Needed so the rate limiter sees each
   // visitor's real IP instead of the proxy's. Leave 0 when the server is reached directly.
   trustProxy: Number(process.env.TRUST_PROXY) || 0,
   // Geoapify's free plan is 3,000 credits/day. Stay below it. Costs per call are in app.js.

@@ -1,6 +1,0 @@
-# Security headers for Cloudflare Pages and Netlify (both read this file). See docs/DEPLOYMENT.md for the optional CSP.
-/*
-  X-Content-Type-Options: nosniff
-  Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: geolocation=(self), camera=(), microphone=()
-  X-Frame-Options: DENY

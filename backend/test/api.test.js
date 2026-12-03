@@ -166,3 +166,30 @@ test('only cache misses spend credits; an exhausted budget returns a friendly 50
     server.close();
   }
 });
+
+// ---- Vercel entry point and shared-cache headers ---------------------------------------------
+
+test('the Vercel entry exports the Express app and serves the existing routes under /api', async () => {
+  const entry = require('../../api/index');
+  assert.equal(typeof entry, 'function'); // an Express app is a (req, res) handler, which is what Vercel invokes
+  const server = require('node:http').createServer(entry).listen(0);
+  try {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/api/health`);
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).status, 'ok');
+  } finally {
+    server.close();
+  }
+});
+
+test('successful lookups are CDN-cacheable; health checks and errors are not', async () => {
+  const fake = { geocode: async () => ({ lat: 1, lon: 2, label: 'X' }) };
+  await withServer(fake, async (base) => {
+    const ok = await fetch(`${base}/api/geocode?q=Austin`);
+    assert.match(ok.headers.get('cache-control'), /public, s-maxage=86400/);
+    assert.equal((await fetch(`${base}/api/health`)).headers.get('cache-control'), null);
+    const bad = await fetch(`${base}/api/geocode?q=a`);
+    assert.equal(bad.status, 400);
+    assert.equal(bad.headers.get('cache-control'), null);
+  });
+});

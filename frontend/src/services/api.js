@@ -54,10 +54,3 @@ export async function searchRestaurants({ lat, lon, radiusMeters, cuisine, diet 
 }
 
 export const getRestaurantDetails = (id, signal) => getJson(`/api/restaurants/${encodeURIComponent(id)}`, {}, signal);
-
-// Free hosts put idle servers to sleep and take up to a minute to wake them. Pinging the health route as soon as the
-// page opens lets the server wake while the visitor is still typing. Only needed when the API is on another origin.
-export function warmUpServer() {
-  if (!BASE_URL) return;
-  fetch(`${BASE_URL}/api/health`).catch(() => {}); // best effort; a failure here is reported by the real search
-}
