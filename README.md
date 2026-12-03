@@ -41,9 +41,11 @@ React 18, Vite 8, Leaflet and React Leaflet, Express 4, Geoapify (Places, Place 
 Browser (React)  ->  Express API (backend/)  ->  Geoapify
 ```
 
+Locally, `backend/server.js` runs the API. On Vercel, `api/index.js` exports the same Express app as a Function, so there is one implementation.
+
 ```
 backend/
-  app.js                 routes, CORS allowlist, rate limiting, credit budget, error handling
+  app.js                 routes, CORS allowlist, rate limiting, credit budget, CDN cache headers, error handling
   config.js              all environment variables in one place
   providers/geoapify.js  the only file that knows Geoapify's formats; returns a provider-neutral model
   lib/                   input validation, TTL cache, daily credit budget, ApiError
@@ -74,16 +76,16 @@ npm run dev    # API on http://localhost:5000, app on http://localhost:3000
 | File | Variable | Purpose |
 |---|---|---|
 | `backend/.env` | `GEOAPIFY_API_KEY` | Geoapify key. Server-side only; never commit it. |
-| `backend/.env` | `CORS_ORIGINS` | Comma-separated browser origins allowed to call the API |
+| `backend/.env` | `CORS_ORIGINS` | Browser origins allowed to call the API. Only needed when the app and API are on different origins (not on Vercel) |
 | `backend/.env` | `DEFAULT_COUNTRY` | Country code that ranks geocoding results first (default `us`) |
 | `backend/.env` | `TRUST_PROXY` | Reverse proxies in front of the server (default `0`; see the deployment guide) |
 | `backend/.env` | `DAILY_CREDIT_BUDGET` | Geoapify credits the server may spend per UTC day (default 2500; the free plan allows 3000) |
-| `frontend/.env` | `VITE_API_URL` | Backend URL in production. Empty in development. |
+| `frontend/.env` | `VITE_API_URL` | Backend URL when it is on another origin. Leave empty in development and on Vercel |
 
 ## Tests
 
 ```bash
-cd backend && npm test                              # 12 tests: normalization, validation, caching, headers, credit budget, errors
+cd backend && npm test                              # 14 tests: normalization, validation, caching, headers, credit budget, Vercel entry, errors
 cd frontend && npm test                             # 25 tests: filter/sort/pick logic, API error messages, full app flow
 cd frontend && npx playwright install               # once: Chromium, Firefox and WebKit
 cd frontend && npm run test:e2e                     # 22 browser tests in each of the 3 engines (API mocked)
@@ -98,7 +100,7 @@ Last run 2026-12-03, on this machine.
 
 | Check | Result |
 |---|---|
-| Backend tests | 12 of 12 pass |
+| Backend tests | 14 of 14 pass |
 | Frontend unit and component tests | 25 of 25 pass |
 | Playwright, Chromium / Firefox / WebKit | 22 / 22 / 22 pass |
 | Production build | succeeds; initial JavaScript 53.5 kB gzip (98.8 kB before the map was code-split) |
@@ -112,7 +114,7 @@ Semgrep could not be installed here (the download failed twice and it has no off
 
 ## Deployment
 
-Not deployed. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) has the plan and steps: static frontend on Cloudflare Pages, Express API on Render's free tier, $0.
+Not deployed yet. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) has the plan and exact steps for one Vercel Hobby project ($0): the React build as static files and the Express app as a Vercel Function, on the same origin (`vercel.json` and `api/index.js`).
 
 ## Data and map attribution
 
@@ -127,6 +129,6 @@ Not deployed. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) has the plan and steps: s
 - No "open now" status: parsing OpenStreetMap hours safely needs a library and the place's timezone.
 - Saved restaurants live in one browser, with no accounts or sync.
 - The rate limiter, response cache and daily credit budget are in memory. They reset when the backend restarts, which happens on every deploy and, on a free host, after every idle period. They reduce risk but are not a guaranteed quota; Geoapify's own limit is the real one.
-- A free Render backend sleeps when idle, so the first search after a long pause can take up to a minute (the app wakes it on page load, which helps but does not remove the wait).
+- On Vercel the API runs as serverless functions, so the cache, rate limiter and daily credit budget are per instance. A shared CDN cache (`Cache-Control: s-maxage`) is the only cross-instance control; Geoapify's own limit remains the real quota.
 - Lighthouse covered the home page only; other states were checked with axe-core.
 - Not tested on real phones or on macOS/iOS Safari, only in Playwright's WebKit engine.

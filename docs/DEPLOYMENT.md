@@ -1,90 +1,105 @@
-# Deploying FoodFinder (zero cost)
+# Deploying FoodFinder on Vercel (free Hobby plan)
 
-Nothing has been deployed yet. This is the plan and the exact steps. Limits below were checked on 2026-12-03 and hosts change them, so re-check before relying on them.
-
-## Architecture
+One Vercel project serves everything: the React build as static files and the existing Express app as a Vercel Function. The browser calls `/api/...` on the same origin, so there is no CORS setup and no second host. Cost: $0 on the Hobby plan. Limits below were checked on 2026-12-03; hosts change them, so re-check before relying on them.
 
 ```
-Browser ──> Cloudflare Pages (static React build)
-   │
-   └──────> Render free web service (Express API) ──> Geoapify
+Browser ──> Vercel project
+             ├─ static files  (frontend/dist)
+             └─ /api/*  ──rewrite──>  api/index.js  ──>  backend/app.js (Express)  ──> Geoapify
 ```
 
-| Part | Host | Why |
+## How it is wired
+
+| File | Role |
+|---|---|
+| `vercel.json` | Install and build commands, output directory `frontend/dist`, the `/api/*` rewrite, and security headers for the static files |
+| `api/index.js` | Vercel Function entry. Exports the same Express app that `backend/server.js` runs locally |
+| `backend/` | Unchanged API code; `npm run dev` still starts it with `server.js` |
+
+I used the long-standing Functions pattern, not Vercel **Services**. Services (a `services` block in `vercel.json` with `frontend/` and `backend/` roots) would suit this layout, but Vercel lists it as **Beta**, and I preferred a stable path for a public demo. Switching later means moving config into `vercel.json`, not changing application code.
+
+## Vercel settings
+
+Import the GitHub repo (`monitshahh/FoodFinder`) as a new project, then:
+
+| Setting | Value |
+|---|---|
+| Root Directory | leave empty (repository root) |
+| Framework Preset | Other |
+| Install / Build / Output | already set by `vercel.json`: `npm --prefix backend ci && npm --prefix frontend ci`, `npm --prefix frontend run build`, `frontend/dist` (the dashboard shows them as overridden; leave them) |
+| Node.js Version | 22.x (Project Settings, General). The frontend toolchain (Vite 8) needs 22.12 or newer |
+
+Environment variables (Project Settings, Environment Variables, all environments):
+
+| Name | Value | Notes |
 |---|---|---|
-| Frontend (`frontend/dist`) | Cloudflare Pages | Static files, unlimited bandwidth and requests, 500 builds a month on the free plan ([limits](https://developers.cloudflare.com/pages/platform/limits)). The page loads instantly and never sleeps. |
-| Backend (`backend/`) | Render free web service | Runs plain Node with no changes. 750 free instance hours a month per workspace, which covers one always-on service ([docs](https://render.com/docs/free)). |
+| `GEOAPIFY_API_KEY` | your key | Server-side only. Mark as Sensitive. Never prefix with `VITE_` |
+| `TRUST_PROXY` | `1` | Vercel documents `x-forwarded-for` as the client's public IP. See the check below |
+| `DAILY_CREDIT_BUDGET` | `2500` | Per server instance; see "Serverless limits" |
 
-Netlify also works for the frontend; it reads the same `public/_headers` file.
+Not needed: `VITE_API_URL` (leave unset so the app calls the same origin) and `CORS_ORIGINS` (same origin).
 
-I chose two hosts over serving everything from Express because a sleeping Render service would then delay the whole page, not just the first search.
+## Deploy
 
-## Limits that matter
+1. vercel.com, sign in with GitHub, Add New, Project, import the repo.
+2. Check the settings above, add the three environment variables, and deploy. Pushes to `main` then redeploy automatically; other branches get preview deployments.
+3. Open the project URL. The home page should load, and `https://<project>.vercel.app/api/health` should return `{"status":"ok","providerConfigured":true}`.
 
-- **Cold start.** Render spins a free service down after 15 minutes without traffic, and waking it takes up to about a minute. The app mitigates this: when `VITE_API_URL` is set, `warmUpServer()` pings `/api/health` as soon as the page opens, so the server wakes while the visitor types. The first search after a long idle can still be slow. This is acceptable for a portfolio demo, not for a product.
-- **Do not keep it awake with a pinger.** The 750 hour pool is shared by the whole workspace; a second always-on service would exhaust it and Render then suspends all free services until the next month.
-- **Geoapify free plan:** 3,000 credits a day and 5 requests a second ([pricing](https://www.geoapify.com/pricing/)). Geocoding costs 1 credit, Places costs 1 per 20 results (we ask for up to 60, so 3), Place Details costs 1 ([details](https://www.geoapify.com/pricing-details/)). One fresh search is about 4 credits, so the free plan covers roughly 700 uncached searches a day. Caching makes repeats free.
-- **Quota protection in the app:** a per-IP limit of 60 requests a minute, plus `DAILY_CREDIT_BUDGET` (default 2,500), which stops the server from calling Geoapify once the day's budget is spent and returns "try again tomorrow". **The budget, the rate-limit counters and the response cache all live in the server's memory and reset whenever the backend restarts or wakes from sleep** (on Render's free tier that happens after every idle period and every deploy). They reduce risk but do not guarantee the quota: the real limit is Geoapify's own 3,000 credits a day, and the dashboard at myprojects.geoapify.com is the source of truth. A durable budget would need a shared store such as Redis.
-- **Terms.** Geoapify's [terms and conditions](https://www.geoapify.com/terms-and-conditions/) (version 5, February 2024) say commercial use of the free plan is allowed in development and, "with some limitations", in production, and to contact them for details; the limitations are not listed. Attribution to OpenStreetMap and to Geoapify is mandatory on the free plan, and the app footer provides both. The terms say nothing either way about caching results, proxying through your own server, or showing results on OpenStreetMap tiles. A single-key backend proxy with caching is the normal pattern, but if this ever becomes more than a portfolio demo, ask Geoapify to confirm in writing.
-- **Map tiles** come from OpenStreetMap's public server, which is for light use ([policy](https://operations.osmfoundation.org/policies/tiles/)). Move to a tile provider if traffic grows.
-- **Key restrictions.** Render's free outbound IPs are not fixed, so you cannot lock the Geoapify key to an IP. The key stays server-side only, and the per-IP limit and daily budget are the controls.
+## Verify after deploying
 
-## Steps
-
-### 0. Before you start
-1. Revoke the old Yelp key found in git history (see the README).
-2. Commit and push the project to GitHub (your decision; not done).
-3. Have your Geoapify key ready. It goes only into Render's environment settings, never into a file in the repo.
-
-### 1. Backend on Render
-1. Render dashboard → New → Web Service → connect the GitHub repo.
-2. Settings: Root Directory `backend`, Runtime Node, Build Command `npm install`, Start Command `npm start`, Instance Type Free, Health Check Path `/api/health`.
-3. Environment variables:
-
-   | Name | Value |
-   |---|---|
-   | `GEOAPIFY_API_KEY` | your key (mark as secret) |
-   | `TRUST_PROXY` | `1` as the starting value; see "Check the proxy setting" below. Without it every visitor shares one rate-limit bucket. |
-   | `DAILY_CREDIT_BUDGET` | `2500` |
-   | `NODE_VERSION` | `22` (the backend runs on Node 18 or newer; 22 keeps it in line with the frontend toolchain) |
-   | `CORS_ORIGINS` | set in step 3, once the frontend URL exists |
-
-   Do not set `PORT`; Render provides it.
-4. Deploy, then open `https://<service>.onrender.com/api/health`. Expect `{"status":"ok","providerConfigured":true}`.
-
-### 2. Frontend on Cloudflare Pages
-1. Workers & Pages → Create → Pages → connect the same repo.
-2. Settings: Root directory `frontend`, Build command `npm run build`, Build output directory `dist`.
-3. Environment variables: `VITE_API_URL` = `https://<service>.onrender.com` (no trailing slash), `NODE_VERSION` = `22.12` or newer. The build uses Vite 8, which needs Node 20.19+ or 22.12+; the project declares `>=22.12.0` in `frontend/package.json`.
-4. Deploy. Note the URL, for example `https://foodfinder.pages.dev`.
-
-### 3. Connect them
-1. In Render, set `CORS_ORIGINS` to the exact Pages origin, with no path or trailing slash. Render redeploys.
-2. Open the Pages URL and search a city. Browser dev tools should show requests only to the Pages host, the Render host and `tile.openstreetmap.org`, and never to `geoapify.com`.
-
-### 4. Verify
 ```bash
-curl -s https://<service>.onrender.com/api/health
-curl -si -H "Origin: https://evil.example" https://<service>.onrender.com/api/health | grep -i access-control   # prints nothing
-curl -si -H "Origin: https://<your-pages-host>" https://<service>.onrender.com/api/health | grep -i access-control   # echoes your origin
+curl -s https://<project>.vercel.app/api/health
+curl -si "https://<project>.vercel.app/api/geocode?q=Austin" | grep -iE "^HTTP|cache-control|x-vercel-cache"
+curl -s "https://<project>.vercel.app/api/restaurants?lat=30.27&lon=-97.74&radius=2000" | head -c 200
 ```
 
-### 5. Check the proxy setting
-Render's documentation does not state how many proxies sit in front of a service, and community reports disagree, so verify instead of assuming. The rate limiter should count each visitor separately:
+- The second request should return `cache-control: public, s-maxage=86400...`; repeating it should show `x-vercel-cache: HIT` once the edge has stored it.
+- In the browser's network tab, only your own host and `tile.openstreetmap.org` should appear, never `geoapify.com`, and the key should appear in no page source or request.
 
-1. From your computer, run `curl -si https://<service>.onrender.com/api/health | grep -i ratelimit-remaining` a few times. The number should drop by one each time.
-2. From a different network (a phone on mobile data), run the same request. If it **continues from your computer's count** instead of starting at 59, all visitors share one bucket: the server is seeing a proxy's address.
-3. Fix: change `TRUST_PROXY` to `2` (or `0`) and repeat the check. Stop when each network has its own count. Never use `true`, which would let clients forge their IP with a header.
+### Check the proxy setting
+`TRUST_PROXY=1` is right if Vercel's `x-forwarded-for` holds just the visitor's address, which is what its docs describe (it overwrites the header rather than forwarding client-supplied values). Vercel does not document how many entries the header has, so verify:
+
+1. From your computer, run `curl -si https://<project>.vercel.app/api/health | grep -i ratelimit-remaining` a few times; the number should fall by one each time.
+2. From a different network (a phone on mobile data), run it too. If it **continues your computer's count** instead of starting near 59, everyone shares one bucket: change `TRUST_PROXY` to `2` (or `0`) and repeat. Never use `true`.
+
+Instances are separate (see below), so counts can also restart between requests; that alone is not a failure. A shared bucket looks like two networks seeing one steadily falling number.
+
+## Serverless limits: what is and is not enforced
+
+On Vercel, requests may be served by different function instances, and instances start and stop as traffic changes. Vercel reuses a warm instance for requests that arrive close together but does not guarantee it.
+
+| Control | Where it lives | What that means |
+|---|---|---|
+| Response cache (`cache.js`) | instance memory | Lost on cold start; not shared between instances |
+| Rate limit (60 per minute per IP) | instance memory | Per instance. A visitor whose requests land on several instances can exceed 60 a minute in total. It reduces abuse; it is not a hard limit |
+| Daily credit budget (`DAILY_CREDIT_BUDGET`) | instance memory | **Not a global quota.** Each instance counts separately and restarts at zero, so total spend can exceed the figure. Geoapify's own 3,000 credits a day is the only real limit |
+| CDN cache (`Cache-Control: s-maxage`) | Vercel's shared edge cache | **Shared across all instances.** Successful geocode (24 h), search (10 min) and details (24 h) responses are served from the edge for the same URL, without running a function or spending credits. It is the one cross-instance control, and it is keyed by exact URL |
+
+If Geoapify's quota is reached it answers 429 and the app shows "The restaurant data service is busy"; nothing breaks permanently, and credits renew daily. The Geoapify dashboard is the source of truth for usage.
+
+### Is Redis needed?
+Not for a portfolio demo. A shared store such as Upstash Redis (free tier) would make the rate limit and budget genuinely global, at the cost of an external account, an extra dependency, a network call per request, and free-tier command limits I have not verified. I have **not** provisioned anything. If you want it, I will check Upstash's current free-tier terms first and ask for approval before creating an account.
+
+## Hobby plan limits (Vercel docs)
+- Functions: up to 300 s duration, 2 GB memory, 4.5 MB request and response body.
+- Included per month: 1,000,000 function invocations, 4 active CPU hours, 360 GB-hours of provisioned memory, 100 GB fast data transfer, 1,000,000 CDN requests.
+- 100 deployments a day, one concurrent build, 45 minute builds.
+- Per Vercel, exceeding Hobby limits means waiting until usage resets (30 days) rather than being billed. Watch the Usage tab anyway.
+- Vercel's Terms of Service govern acceptable use. I could not read the terms text; Hobby is generally meant for personal, non-commercial projects, which a portfolio demo is. Confirm at vercel.com/legal/terms if the project ever becomes a business.
+
+## Other limits
+- **Geoapify free plan:** 3,000 credits a day, 5 requests a second. Geocoding costs 1 credit, Places 1 per 20 results (we request up to 60, so 3), Place Details 1. Geoapify's [terms](https://www.geoapify.com/terms-and-conditions/) allow free-plan production use "with some limitations" that they do not list, and require Geoapify and OpenStreetMap attribution (the footer and map provide both). They say nothing either way about caching or proxying; ask them to confirm before any commercial launch.
+- **Map tiles:** OpenStreetMap's public tile server, for light use ([policy](https://operations.osmfoundation.org/policies/tiles/)).
+- **Cold starts:** Functions normally start in well under a second, so the page-load wake-up ping used for a sleeping host was removed.
 
 ## Optional: Content-Security-Policy (untested)
-Add this line to `frontend/public/_headers` after the URLs are known, and test it on a preview deployment first, since a wrong CSP blocks the map or the API:
+Add this to the `headers` block in `vercel.json` and test it on a preview deployment first, since a wrong CSP blocks the map:
 
 ```
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://<service>.onrender.com; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 ```
 
 `style-src 'unsafe-inline'` is needed because Leaflet positions the map with inline styles.
 
-## Rollback and cost
-- Both hosts redeploy from Git; roll back by redeploying a previous commit.
-- Total cost: $0 on the free tiers. If Render's free tier changes, the fallback is any host that runs Node (the backend has no host-specific code).
+## Rollback
+In the Vercel dashboard, open Deployments and promote an earlier deployment, or revert the commit and push.
