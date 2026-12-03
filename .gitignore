@@ -7,8 +7,6 @@
 node_modules/
 npm-debug.log
 yarn-error.log
-package-lock.json
-yarn.lock
 
 # Build outputs
 build/
@@ -30,3 +28,16 @@ coverage/
 
 # Misc
 *.log
+
+# Playwright output
+test-results/
+playwright-report/
+
+# AI coding-agent files: local settings, installed third-party skills and their lock file, agent knowledge graphs
+.claude/
+skills-lock.json
+.agents/
+graphify-out/
+
+# Internal handoff notes (local only; the public docs are README.md, docs/DEPLOYMENT.md and docs/INTERVIEW.md)
+docs/PROJECT_STATE.md
