@@ -26,8 +26,9 @@ async function getJson(path, params, signal) {
   let body = null;
   try {
     body = await response.json();
-  } catch {
-    // non-JSON body; fall through to the generic message
+  } catch (err) {
+    if (err.name === 'AbortError') throw err; // cancelled while the body was downloading
+    // non-JSON body (for example an HTML page from a proxy or a missing route); handled below
   }
 
   if (!response.ok) {
@@ -43,13 +44,28 @@ async function getJson(path, params, signal) {
           : 'Something went wrong. Please try again.');
     throw new ApiError(message, response.status);
   }
+  // A successful response must be a JSON object. Anything else (an HTML page served with 200, malformed JSON, a bare
+  // string) means the request never reached the API, so fail with a clear message instead of returning null.
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+    throw new ApiError(
+      'FoodFinder received an unexpected response from the server. Please try again, or check that the API is deployed.',
+      response.status
+    );
+  }
   return body;
 }
 
-export const geocode = (text, signal) => getJson('/api/geocode', { q: text }, signal);
+const unexpected = () => new ApiError('FoodFinder received an unexpected response from the server.', 200);
+
+export async function geocode(text, signal) {
+  const place = await getJson('/api/geocode', { q: text }, signal);
+  if (!Number.isFinite(place.lat) || !Number.isFinite(place.lon)) throw unexpected();
+  return place;
+}
 
 export async function searchRestaurants({ lat, lon, radiusMeters, cuisine, diet }, signal) {
   const data = await getJson('/api/restaurants', { lat, lon, radius: radiusMeters, cuisine, diet }, signal);
+  if (!Array.isArray(data.restaurants)) throw unexpected();
   return data.restaurants;
 }
 
