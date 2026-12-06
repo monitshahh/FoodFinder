@@ -1,5 +1,9 @@
 # FoodFinder
 
+[Live demo](https://foodfinder-rho.vercel.app/) · [Deployment guide](docs/DEPLOYMENT.md)
+
+Originally developed in a three-person Rutgers Blueprint frontend fellowship team; the current version uses a React frontend and an Express API backed by Geoapify.
+
 FoodFinder answers "where should I eat?". Search a city, ZIP code, address or your current location, filter by cuisine, distance and diet, explore the results on a map, save favorites, or let the app pick a restaurant for you.
 
 ![Home screen with the sample-city menu card](docs/screenshots/home.png)
@@ -59,11 +63,11 @@ frontend/
   e2e/                   Playwright tests (API mocked)
 ```
 
-The Geoapify key lives only on the server. The server also validates input, caches responses, rate-limits per IP, caps daily Geoapify spending, and times out slow upstream calls. Because only `providers/geoapify.js` knows the provider's formats, another provider means writing one module with the same three functions.
+The Geoapify key lives only on the server. The server also validates input, caches responses, rate-limits per IP, tracks a per-instance daily Geoapify credit budget, and times out slow upstream calls. Because only `providers/geoapify.js` knows the provider's formats, another provider means writing one module with the same three functions.
 
 ## Getting started
 
-Requires Node 22.12 or newer (the frontend toolchain needs it; the backend runs on 18+).
+Use Node.js 24.x, as pinned in the root `package.json` and used for the latest local verification.
 
 ```bash
 (cd backend && npm install)
@@ -108,7 +112,7 @@ Re-run 2026-12-06 on this machine (Windows, Node 24) after the Vercel changes:
 | API through `api/index.js` (the Vercel entry), live Geoapify | health, geocode (city, ZIP, address), invalid-place 404, bad-parameter 400, search (58 results), vegetarian / vegan / cuisine filters, restaurant details, and `Cache-Control: s-maxage` on geocode all pass |
 | `npm audit` | 0 vulnerabilities in both projects |
 | Geoapify key | not in any tracked file, the Git history, or the built `dist/` files; `backend/.env` is git-ignored and untracked |
-| Live Vercel deployment | **not yet verified** |
+| Live Vercel deployment | Owner reported successful deployment on 2026-12-06; independent production endpoint verification not recorded |
 
 Results from 2026-12-03, not repeated because the later changes touch only the API service module and the deploy files: Lighthouse on the production build, home page, 100 / 100 / 100 / 100 (performance, accessibility, best practices, SEO) on mobile and desktop; axe-core (WCAG 2 A/AA) 0 violations on home, results, details dialog and Saved at desktop and phone width; Gitleaks 8.30.1 on the working tree, no leaks.
 
@@ -118,7 +122,9 @@ Semgrep could not be installed here (the download failed twice and it has no off
 
 ## Deployment
 
-Not deployed from this code yet. The existing Vercel site serves only the static frontend, so `/api/*` returns 404 there until the two commits that add `api/index.js` and `vercel.json` are pushed. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) has the exact steps for one Vercel Hobby project ($0): the React build as static files and the Express app as a Vercel Function, on the same origin. The live URL will be listed here once the deployed site has passed its checks.
+The current demo is at **[foodfinder-rho.vercel.app](https://foodfinder-rho.vercel.app/)**. The owner reported the new Vercel deployment working on December 6, 2026. The React build is served as static files and the Express API runs as a Vercel Function on the same origin. Production API and end-to-end checks have not been independently recorded in this repository.
+
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) describes the architecture and deployment procedure. Use Node.js 24.x (the root package pins it), keep the repository root as the Vercel root directory, and let `vercel.json` define the install, build and output settings. Configure `GEOAPIFY_API_KEY` server-side; leave `VITE_API_URL` unset for same-origin calls. The guide contains historical pre-deployment verification notes.
 
 ## Data and map attribution
 
