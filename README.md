@@ -2,6 +2,10 @@
 
 FoodFinder answers "where should I eat?". Search a city, ZIP code, address or your current location, filter by cuisine, distance and diet, explore the results on a map, save favorites, or let the app pick a restaurant for you.
 
+**Live demo:** [foodfinder-rho.vercel.app](https://foodfinder-rho.vercel.app/)
+
+Originally built in a three-person team during the Rutgers Blueprint frontend fellowship; this repository contains the current portfolio version.
+
 ![Home screen with the sample-city menu card](docs/screenshots/home.png)
 
 ![Desktop search with filters, results list and map](docs/screenshots/desktop-search.png)
@@ -108,7 +112,7 @@ Re-run 2026-12-06 on this machine (Windows, Node 24) after the Vercel changes:
 | API through `api/index.js` (the Vercel entry), live Geoapify | health, geocode (city, ZIP, address), invalid-place 404, bad-parameter 400, search (58 results), vegetarian / vegan / cuisine filters, restaurant details, and `Cache-Control: s-maxage` on geocode all pass |
 | `npm audit` | 0 vulnerabilities in both projects |
 | Geoapify key | not in any tracked file, the Git history, or the built `dist/` files; `backend/.env` is git-ignored and untracked |
-| Live Vercel deployment | **not yet verified** |
+| Live Vercel deployment | Public smoke check on 2026-12-06: New Brunswick city search returned restaurants with map markers; the details dialog loaded and correctly reported missing phone/hours; the vegetarian filter updated the results. This check did not rerun the automated suites or verify every route. |
 
 Results from 2026-12-03, not repeated because the later changes touch only the API service module and the deploy files: Lighthouse on the production build, home page, 100 / 100 / 100 / 100 (performance, accessibility, best practices, SEO) on mobile and desktop; axe-core (WCAG 2 A/AA) 0 violations on home, results, details dialog and Saved at desktop and phone width; Gitleaks 8.30.1 on the working tree, no leaks.
 
@@ -118,7 +122,9 @@ Semgrep could not be installed here (the download failed twice and it has no off
 
 ## Deployment
 
-Not deployed from this code yet. The existing Vercel site serves only the static frontend, so `/api/*` returns 404 there until the two commits that add `api/index.js` and `vercel.json` are pushed. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) has the exact steps for one Vercel Hobby project ($0): the React build as static files and the Express app as a Vercel Function, on the same origin. The live URL will be listed here once the deployed site has passed its checks.
+The portfolio demo is available at [foodfinder-rho.vercel.app](https://foodfinder-rho.vercel.app/). One Vercel project serves the React build as static files and the Express app as a Function on the same origin. A public browser smoke check on 2026-12-06 confirmed city search, map results, the details dialog and vegetarian filtering. This is a basic functional check, not a complete production or security assessment.
+
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) documents configuration, verification commands and the limits of the per-instance cache, rate limiter and credit budget.
 
 ## Data and map attribution
 
