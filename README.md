@@ -86,7 +86,7 @@ npm run dev    # API on http://localhost:5000, app on http://localhost:3000
 
 ```bash
 cd backend && npm test                              # 14 tests: normalization, validation, caching, headers, credit budget, Vercel entry, errors
-cd frontend && npm test                             # 25 tests: filter/sort/pick logic, API error messages, full app flow
+cd frontend && npm test                             # 30 tests: filter/sort/pick logic, API error and unexpected-response handling, full app flow
 cd frontend && npx playwright install               # once: Chromium, Firefox and WebKit
 cd frontend && npm run test:e2e                     # 22 browser tests in each of the 3 engines (API mocked)
 cd frontend && npm run build
@@ -96,25 +96,29 @@ Unit, component and end-to-end tests use made-up fixtures, not live data, so the
 
 ## Verification
 
-Last run 2026-12-03, on this machine.
+Re-run 2026-12-06 on this machine (Windows, Node 24) after the Vercel changes:
 
 | Check | Result |
 |---|---|
 | Backend tests | 14 of 14 pass |
-| Frontend unit and component tests | 25 of 25 pass |
-| Playwright, Chromium / Firefox / WebKit | 22 / 22 / 22 pass |
-| Production build | succeeds; initial JavaScript 53.5 kB gzip (98.8 kB before the map was code-split) |
-| Lighthouse, production build, home page | performance 100, accessibility 100, best practices 100, SEO 100 on mobile and desktop |
-| axe-core (WCAG 2 A/AA) | 0 violations on home, results, details dialog and Saved, at desktop and phone width |
-| Live Geoapify | geocode, search with filters and details verified against the real API |
-| Gitleaks 8.30.1, working tree | no leaks |
+| Frontend unit and component tests | 30 of 30 pass (25 existing plus 5 new tests for HTML, malformed or mis-shaped responses and 429) |
+| Playwright, Chromium | 22 of 22 pass |
+| Playwright, Firefox / WebKit | not re-run on 2026-12-06 (browsers not installed here); 22 / 22 each on 2026-12-03 |
+| Production build | succeeds |
+| API through `api/index.js` (the Vercel entry), live Geoapify | health, geocode (city, ZIP, address), invalid-place 404, bad-parameter 400, search (58 results), vegetarian / vegan / cuisine filters, restaurant details, and `Cache-Control: s-maxage` on geocode all pass |
 | `npm audit` | 0 vulnerabilities in both projects |
+| Geoapify key | not in any tracked file, the Git history, or the built `dist/` files; `backend/.env` is git-ignored and untracked |
+| Live Vercel deployment | **not yet verified** |
+
+Results from 2026-12-03, not repeated because the later changes touch only the API service module and the deploy files: Lighthouse on the production build, home page, 100 / 100 / 100 / 100 (performance, accessibility, best practices, SEO) on mobile and desktop; axe-core (WCAG 2 A/AA) 0 violations on home, results, details dialog and Saved at desktop and phone width; Gitleaks 8.30.1 on the working tree, no leaks.
+
+The first Vitest run on a cold file cache can fail with "Timeout waiting for worker" when the project sits in a OneDrive folder, because importing jsdom took about 48 s the first time and under 2 s once cached. Re-running the command passes; nothing in the tests needed changing.
 
 Semgrep could not be installed here (the download failed twice and it has no official native-Windows support), so there is no Semgrep result; security was checked with Gitleaks and a manual review of CORS, validation, error handling, headers and rate limiting.
 
 ## Deployment
 
-Not deployed yet. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) has the plan and exact steps for one Vercel Hobby project ($0): the React build as static files and the Express app as a Vercel Function, on the same origin (`vercel.json` and `api/index.js`).
+Not deployed from this code yet. The existing Vercel site serves only the static frontend, so `/api/*` returns 404 there until the two commits that add `api/index.js` and `vercel.json` are pushed. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) has the exact steps for one Vercel Hobby project ($0): the React build as static files and the Express app as a Vercel Function, on the same origin. The live URL will be listed here once the deployed site has passed its checks.
 
 ## Data and map attribution
 
@@ -130,5 +134,6 @@ Not deployed yet. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) has the plan and exac
 - Saved restaurants live in one browser, with no accounts or sync.
 - The rate limiter, response cache and daily credit budget are in memory. They reset when the backend restarts, which happens on every deploy and, on a free host, after every idle period. They reduce risk but are not a guaranteed quota; Geoapify's own limit is the real one.
 - On Vercel the API runs as serverless functions, so the cache, rate limiter and daily credit budget are per instance. A shared CDN cache (`Cache-Control: s-maxage`) is the only cross-instance control; Geoapify's own limit remains the real quota.
+- A key for Yelp (the original data source) was committed early in the project and is still in Git history. It should be revoked in Yelp's dashboard; history was not rewritten.
 - Lighthouse covered the home page only; other states were checked with axe-core.
 - Not tested on real phones or on macOS/iOS Safari, only in Playwright's WebKit engine.

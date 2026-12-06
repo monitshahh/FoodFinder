@@ -18,15 +18,31 @@ Browser ──> Vercel project
 
 I used the long-standing Functions pattern, not Vercel **Services**. Services (a `services` block in `vercel.json` with `frontend/` and `backend/` roots) would suit this layout, but Vercel lists it as **Beta**, and I preferred a stable path for a public demo. Switching later means moving config into `vercel.json`, not changing application code.
 
+## Checked against the docs (2026-12-06)
+
+Read: Vercel's Express, Node.js runtime, `vercel.json` and project-configuration pages.
+
+| Point | Finding |
+|---|---|
+| A root `api/` file becomes a function | Documented. Related routes should share one function behind rewrites, which is what this repo does |
+| An Express app as the export | Documented: an Express app is a standard Node `(req, res)` handler; the Express page describes the whole app becoming one function |
+| Static files win over rewrites | Documented: the filesystem is checked before rewrites. The repo has no static file under `/api` and no catch-all SPA rewrite, so `/api/*` cannot be served by the frontend |
+| `installCommand` installs both apps | `npm --prefix backend ci && npm --prefix frontend ci` installs the API's and the frontend's dependencies; both lockfiles are committed |
+| `express.static()` is ignored on Vercel | Not used here; the frontend is served from `frontend/dist` by Vercel's CDN |
+
+**Not provable without a deployment.** (1) That Vercel's file tracing bundles `backend/node_modules` for `api/index.js` (the docs describe dependencies from the root `package.json`, while this repo's API dependencies are in `backend/package.json`). (2) That the function sees the original `/api/...` path after the rewrite. Locally, `backend/test/api.test.js` loads `api/index.js` and requests `/api/health` and the other routes, and the same export served live Geoapify data over HTTP, but neither test runs Vercel's bundler or router. If a deployment returns 500 for a missing module, add `"functions": { "api/index.js": { "includeFiles": "backend/**" } }` to `vercel.json`; if routes return the JSON 404 `{"error":"Not found."}`, the path is arriving changed and the rewrite needs revisiting. Neither has been seen.
+
 ## Vercel settings
 
-Import the GitHub repo (`monitshahh/FoodFinder`) as a new project, then:
+Use the existing Vercel project linked to `monitshahh/FoodFinder` (or import the repo as a new project), then:
 
 | Setting | Value |
 |---|---|
 | Root Directory | leave empty (repository root) |
 | Framework Preset | Other |
 | Install / Build / Output | already set by `vercel.json`: `npm --prefix backend ci && npm --prefix frontend ci`, `npm --prefix frontend run build`, `frontend/dist` (the dashboard shows them as overridden; leave them) |
+| Production Branch | `main` |
+| Deployment Protection | **Off** for Production (Project Settings, Deployment Protection), so visitors need no Vercel login |
 | Node.js Version | 22.x (Project Settings, General). The frontend toolchain (Vite 8) needs 22.12 or newer |
 
 Environment variables (Project Settings, Environment Variables, all environments):
@@ -41,8 +57,8 @@ Not needed: `VITE_API_URL` (leave unset so the app calls the same origin) and `C
 
 ## Deploy
 
-1. vercel.com, sign in with GitHub, Add New, Project, import the repo.
-2. Check the settings above, add the three environment variables, and deploy. Pushes to `main` then redeploy automatically; other branches get preview deployments.
+1. Set the environment variables and settings above in the Vercel dashboard (enter the Geoapify key there; never put it in the repo or a chat).
+2. Push `main`. Vercel redeploys automatically; other branches get preview deployments. Check a preview deployment first if you can: it is the only place the items under "Checked against the docs" can be confirmed.
 3. Open the project URL. The home page should load, and `https://<project>.vercel.app/api/health` should return `{"status":"ok","providerConfigured":true}`.
 
 ## Verify after deploying
